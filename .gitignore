@@ -1,7 +1,8 @@
 # ========== .NET ========== #
 ## Build results
-bin/
+
 obj/
+bin/
 [Bb]uild/
 [Ll]ogs/
 *.log
