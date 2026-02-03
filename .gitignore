@@ -53,6 +53,7 @@ __pycache__/
 *$py.class
 ## Virtual environment
 env/
+rag-config-steps.txt/
 venv/
 ENV/
 .venv/
@@ -82,4 +83,5 @@ Desktop.ini
 *.old
 ## Node (just in case mixed project)
 node_modules/
+
 # End
