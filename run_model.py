@@ -1,18 +1,37 @@
 import os
 import json
 from dotenv import load_dotenv
+
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+
 from openai import AzureOpenAI
 from utils import upload_to_blob, run_indexer
 
 load_dotenv()
 
-# pdf size restriction
+# -----------------------
+# CONSTANTS
+# -----------------------
 MAX_PDF_SIZE_MB = 14
 MAX_PDF_SIZE_BYTES = MAX_PDF_SIZE_MB * 1024 * 1024
 
+# -----------------------
+# APP INIT
+# -----------------------
 app = FastAPI()
+
+# -----------------------
+# CORS CONFIG (ALLOW ALL)
+# -----------------------
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],        # allow all origins
+    allow_credentials=True,
+    allow_methods=["*"],        # allow all HTTP methods
+    allow_headers=["*"],        # allow all headers
+)
 
 # -----------------------
 # REQUEST MODEL
@@ -22,13 +41,15 @@ class QuestionRequest(BaseModel):
     company_id: str
     ship_id: str | None = None
 
-# Default endpoint
+# -----------------------
+# HEALTH CHECK
+# -----------------------
 @app.get("/")
 async def checkHealth():
-    return {"message":"Server is Running Healthy....."}
+    return {"message": "Server is Running Healthy....."}
 
 # -----------------------
-# ASK ENDPOINT (WITH FILTERS)
+# ASK ENDPOINT
 # -----------------------
 @app.post("/ask")
 async def ask_question(req: QuestionRequest):
@@ -60,7 +81,7 @@ async def ask_question(req: QuestionRequest):
         )
 
         # -----------------------
-        # BUILD SEARCH FILTER
+        # FILTER
         # -----------------------
         filter_expr = f"company_id eq '{req.company_id}'"
         if req.ship_id:
@@ -126,7 +147,9 @@ async def ask_question(req: QuestionRequest):
     except Exception as ex:
         return {"error": str(ex)}
 
-
+# -----------------------
+# INGEST ENDPOINT
+# -----------------------
 @app.post("/ingest")
 async def ingest_file(
     file: UploadFile = File(...),
@@ -134,18 +157,12 @@ async def ingest_file(
     ship_id: str | None = Form(None)
 ):
     try:
-        # -----------------------
-        # VALIDATE FILE TYPE
-        # -----------------------
         if file.content_type != "application/pdf":
             raise HTTPException(
                 status_code=400,
                 detail="Only PDF files are allowed"
             )
 
-        # -----------------------
-        # READ FILE & VALIDATE SIZE
-        # -----------------------
         file_bytes = await file.read()
 
         if len(file_bytes) > MAX_PDF_SIZE_BYTES:
@@ -154,23 +171,14 @@ async def ingest_file(
                 detail=f"PDF size must be <= {MAX_PDF_SIZE_MB} MB"
             )
 
-        # -----------------------
-        # SAVE TEMP FILE
-        # -----------------------
         temp_path = os.path.join(os.getcwd(), file.filename)
         with open(temp_path, "wb") as f:
             f.write(file_bytes)
 
-        # -----------------------
-        # METADATA
-        # -----------------------
         metadata = {"company_id": company_id}
         if ship_id:
             metadata["ship_id"] = ship_id
 
-        # -----------------------
-        # UPLOAD + INDEX
-        # -----------------------
         blob_url = upload_to_blob(temp_path, metadata=metadata)
         status_code, resp_text = run_indexer()
 
@@ -186,8 +194,6 @@ async def ingest_file(
         }
 
     except HTTPException:
-        raise  # rethrow cleanly
-
+        raise
     except Exception as ex:
         return {"error": str(ex)}
-
